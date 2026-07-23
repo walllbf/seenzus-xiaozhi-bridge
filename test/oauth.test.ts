@@ -55,6 +55,24 @@ describe("Seenzus RFC 8628 and refresh rotation", () => {
     expect(refreshBody.get("refresh_token")).toBe("refresh-1");
   });
 
+  it("persists a revocation tombstone and blocks calls until an operator re-pairs", async () => {
+    const store = new MemoryStore();
+    store.value = { refreshToken: "refresh-revoked", scopes: ["space:read"] };
+    const fetchMock = vi.fn(async () => response({ error: "invalid_grant" }, 400));
+    const create = () => new SeenzusTokenManager({
+      baseUrl: "https://seenzus.test",
+      clientId: "seenzus-xiaozhi-bridge",
+      scopes: ["space:read"],
+      store,
+      onPairing: () => undefined,
+      fetch: fetchMock,
+    });
+    await expect(create().accessToken()).rejects.toThrow("authorization was revoked");
+    expect(store.value).toMatchObject({ revokedAt: expect.any(String), scopes: ["space:read"] });
+    await expect(create().accessToken()).rejects.toThrow("authorization was revoked");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("surfaces scope rejection without storing credentials", async () => {
     const store = new MemoryStore();
     const manager = new SeenzusTokenManager({

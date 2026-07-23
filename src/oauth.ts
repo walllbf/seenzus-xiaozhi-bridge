@@ -51,12 +51,19 @@ export class SeenzusTokenManager {
 
   private async obtain(): Promise<string> {
     const stored = await this.deps.store.load();
-    if (stored) {
+    if (stored?.revokedAt) {
+      throw new Error("Seenzus authorization was revoked; clear credentials and pair again");
+    }
+    if (stored?.refreshToken) {
       try {
         return await this.refresh(stored.refreshToken);
       } catch (error) {
         if ((error as Error & { oauthError?: string }).oauthError !== "invalid_grant") throw error;
-        await this.deps.store.clear();
+        await this.deps.store.save({
+          scopes: stored.scopes,
+          revokedAt: new Date(this.deps.now?.() ?? Date.now()).toISOString(),
+        });
+        throw new Error("Seenzus authorization was revoked; clear credentials and pair again");
       }
     }
     return this.pair();

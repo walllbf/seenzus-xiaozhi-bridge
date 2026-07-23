@@ -32,6 +32,33 @@ describe("Seenzus Streamable HTTP client boundary", () => {
     expect(newCall).toHaveBeenCalledWith({ name: "list_devices", arguments: { limit: 10 } });
   });
 
+  it("returns rate limits immediately and never schedules an expired write for later", async () => {
+    const tokens = {
+      accessToken: async () => "access",
+      invalidateAccessToken: () => undefined,
+    } as unknown as SeenzusTokenManager;
+    const callTool = vi.fn(async () => ({
+      isError: true,
+      content: [{ type: "text", text: "Rate limited." }],
+      structuredContent: {
+        status: "failed",
+        code: "rate_limited",
+        data: { retryAfterSeconds: 12, executed: false },
+        retryable: true,
+      },
+    }));
+    const client = new SeenzusMcpClient({
+      endpoint: "https://seenzus.test/mcp",
+      tokens,
+      timeoutMs: 100,
+      createClient: async () => ({ callTool, close: async () => undefined }),
+    });
+    await expect(client.callTool("control_device", { requestId: "xz-stable" }))
+      .resolves.toMatchObject({ structuredContent: { code: "rate_limited" } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(callTool).toHaveBeenCalledTimes(1);
+  });
+
   it("bounds an unresponsive upstream call", async () => {
     const tokens = {
       accessToken: async () => "access",

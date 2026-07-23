@@ -2,10 +2,9 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-export interface StoredCredential {
-  refreshToken: string;
-  scopes: string[];
-}
+export type StoredCredential =
+  | { refreshToken: string; scopes: string[]; revokedAt?: never }
+  | { refreshToken?: never; scopes: string[]; revokedAt: string };
 
 export interface CredentialStore {
   load(): Promise<StoredCredential | null>;
@@ -35,7 +34,8 @@ export class EncryptedFileCredentialStore implements CredentialStore {
         decipher.final(),
       ]);
       const value = JSON.parse(plaintext.toString("utf8")) as StoredCredential;
-      if (!value.refreshToken || !Array.isArray(value.scopes)) throw new Error("invalid credential payload");
+      if (!Array.isArray(value.scopes)) throw new Error("invalid credential payload");
+      if (!value.refreshToken && !value.revokedAt) throw new Error("invalid credential payload");
       return value;
     } catch (error) {
       throw new Error("credential store could not be decrypted", { cause: error });

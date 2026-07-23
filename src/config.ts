@@ -12,7 +12,7 @@ const schema = z.object({
       || (url.protocol === "http:" && ["localhost", "127.0.0.1", "::1"].includes(url.hostname));
   }, "must use https:// (http:// is allowed only for loopback tests)"),
   SEENZUS_CLIENT_ID: z.string().min(1).default("seenzus-xiaozhi-bridge"),
-  SEENZUS_SCOPES: z.string().default("space:read device:control"),
+  SEENZUS_SCOPES: z.string().default("space:read device:control scheduled-task:write"),
   SEENZUS_CREDENTIAL_FILE: z.string().default("/data/seenzus-credentials.enc"),
   SEENZUS_CREDENTIAL_KEY: z.string().min(43),
   BRIDGE_CALL_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),

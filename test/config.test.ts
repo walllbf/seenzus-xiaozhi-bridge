@@ -23,7 +23,11 @@ describe("bridge configuration security", () => {
       SEENZUS_BASE_URL: "https://seenzus.test",
       SEENZUS_CREDENTIAL_KEY: key,
     });
-    expect(config.scopes).toEqual(["space:read", "device:control"]);
+    expect(config.scopes).toEqual([
+      "space:read",
+      "device:control",
+      "scheduled-task:write",
+    ]);
     expect(config.credentialKey).toHaveLength(32);
   });
 });

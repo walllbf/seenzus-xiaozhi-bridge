@@ -5,10 +5,10 @@
 ## M1 能力
 
 - 响应小智端点发起的 `initialize`、`tools/list`、`tools/call`。
-- 静态发布 `list_spaces`、`list_devices`、`get_device_state`、`control_device`。
+- 静态发布空间、设备发现、状态、版本化控制、操作历史，以及定时任务列表/创建/更新/暂停/恢复/立即运行/删除工具。
 - 使用 RFC 8628 Device Authorization 与 Seenzus 配对；不在桥接服务中信任或选择账号。
 - 轮换 refresh token，只在内存保留 access token；refresh token 使用 AES-256-GCM 加密并以 `0600` 原子落盘。
-- 原样保留语义参数、能力版本、结构化结果和文本兜底；为控制调用生成稳定 `requestId`。
+- 原样保留语义参数、能力版本、结构化结果和文本兜底；为控制及全部定时任务写入生成稳定 `requestId`。
 - WebSocket 断线指数退避重连；Seenzus 401 时刷新凭据并重建 Streamable HTTP 会话。
 
 桥接服务不包含设备映射、定时任务规则、Home Assistant 执行逻辑或账号选择信任。这些规则只存在于 Seenzus MCP Server。
@@ -36,6 +36,8 @@ docker compose logs -f bridge
 
 Compose 默认使用只读根文件系统、非 root 用户、移除 Linux capabilities，并只给 `/data` 持久卷写权限。生产环境应由 secret manager 注入 `.env` 中的 endpoint 和加密密钥。
 
+完整的官方控制台配置、配对、诊断、回滚和 BOX-3 冒烟清单见 [`docs/operations.md`](docs/operations.md)。
+
 ## 安全边界
 
 - 不要把 `XIAOZHI_MCP_ENDPOINT` 提交到 Git；URL 的 query token 相当于凭据。
@@ -59,4 +61,4 @@ npm run build
 - 不修改或派生 ESP32-S3-BOX-3 固件。
 - 不自建小智后端。
 - 不声称能从官方工具端点获取完整对话记录；工具流量不是经过验证的完整会话历史。
-- 本仓库当前不实现定时任务业务规则或 Home Assistant 专用控制。
+- 本仓库不实现定时任务业务规则或 Home Assistant 专用控制；它只转发静态工具协议，治理仍由 Seenzus 决定。
