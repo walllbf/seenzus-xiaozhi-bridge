@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import WebSocket from "ws";
-import { SEENZUS_TOOLS, SEENZUS_TOOL_NAMES } from "./catalog.js";
+import {
+  SEENZUS_TOOLS,
+  SEENZUS_TOOL_NAMES,
+  SEENZUS_WRITE_TOOL_NAMES,
+} from "./catalog.js";
 import type { SeenzusMcpClient, ToolCallResult } from "./seenzusClient.js";
 
 type JsonRpcId = string | number;
@@ -127,7 +131,8 @@ export class XiaozhiBridge {
     const args = argumentsValue && typeof argumentsValue === "object" && !Array.isArray(argumentsValue)
       ? { ...(argumentsValue as Record<string, unknown>) }
       : {};
-    if (name === "control_device") {
+    if (SEENZUS_WRITE_TOOL_NAMES.has(name)) {
+      delete args.requestId;
       args.requestId = stableRequestId(this.deps.endpoint, request.id!, name, args);
     }
     const result = await this.deps.seenzus.callTool(name, args);

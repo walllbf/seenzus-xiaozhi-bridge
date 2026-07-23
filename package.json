@@ -4,16 +4,24 @@
   "description": "Secure bridge between a xiaozhi.me MCP WebSocket endpoint and Seenzus MCP",
   "type": "module",
   "main": "dist/src/index.js",
-  "bin": { "seenzus-xiaozhi-bridge": "dist/src/index.js" },
+  "bin": {
+    "seenzus-xiaozhi-bridge": "dist/src/index.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
+    "check:seenzus-contract": "node scripts/check-seenzus-contract.mjs upstream-seenzus",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "test": "vitest run"
   },
-  "engines": { "node": ">=22" },
-  "repository": { "type": "git", "url": "https://github.com/walllbf/seenzus-xiaozhi-bridge.git" },
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/walllbf/seenzus-xiaozhi-bridge.git"
+  },
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.5",
@@ -24,8 +32,10 @@
     "@hono/node-server": "^2.0.5"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^22.15.30",
     "@types/ws": "^8.18.1",
+    "express": "^5.2.1",
     "tsx": "^4.20.3",
     "typescript": "^5.8.3",
     "vitest": "^3.2.4"

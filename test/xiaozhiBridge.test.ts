@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import WebSocket, { WebSocketServer } from "ws";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ToolCallResult } from "../src/seenzusClient.js";
 import { XiaozhiBridge } from "../src/xiaozhiBridge.js";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -47,7 +48,10 @@ function request(socket: WebSocket, value: Record<string, unknown>): Promise<Rec
 describe("xiaozhi-compatible WebSocket MCP endpoint", () => {
   it("serves initialize/catalog and preserves semantic control inputs and typed results", async () => {
     const cloud = await endpoint();
-    const callTool = vi.fn(async (_name: string, args: Record<string, unknown>) => ({
+    const callTool = vi.fn(async (
+      _name: string,
+      args: Record<string, unknown>,
+    ): Promise<ToolCallResult> => ({
       content: [{ type: "text", text: "The device control completed successfully." }],
       structuredContent: { status: "succeeded", data: { action: args.action } },
     }));
@@ -67,6 +71,9 @@ describe("xiaozhi-compatible WebSocket MCP endpoint", () => {
     const listed = await request(socket, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
     expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual([
       "list_spaces", "list_devices", "get_device_state", "control_device",
+      "query_operation_history", "list_scheduled_tasks", "create_scheduled_task",
+      "update_scheduled_task", "pause_scheduled_task", "resume_scheduled_task",
+      "run_scheduled_task", "delete_scheduled_task",
     ]);
 
     const invocation = {
@@ -100,6 +107,91 @@ describe("xiaozhi-compatible WebSocket MCP endpoint", () => {
     expect(firstArgs?.requestId).toMatch(/^xz-[a-f0-9]{64}$/);
     expect(secondArgs?.requestId).toBe(firstArgs?.requestId);
 
+    await request(socket, {
+      jsonrpc: "2.0", id: "schedule-call-9", method: "tools/call",
+      params: {
+        name: "create_scheduled_task",
+        arguments: {
+          requestId: "untrusted-model-id",
+          intent: "每天晚上八点打开阅读灯",
+          schedule: { kind: "calendar", time: "20:00" },
+          timeZone: "Asia/Shanghai",
+        },
+      },
+    });
+    expect(callTool.mock.calls[2]?.[0]).toBe("create_scheduled_task");
+    expect(callTool.mock.calls[2]?.[1]).toMatchObject({
+      intent: "每天晚上八点打开阅读灯",
+      schedule: { kind: "calendar", time: "20:00" },
+      timeZone: "Asia/Shanghai",
+      requestId: expect.stringMatching(/^xz-[a-f0-9]{64}$/),
+    });
+    expect(callTool.mock.calls[2]?.[1].requestId).not.toBe("untrusted-model-id");
+
+    callTool.mockResolvedValueOnce({
+      content: [{ type: "text", text: "The capability changed. Discover devices again." }],
+      structuredContent: { status: "failed", code: "capability_changed", retryable: false },
+      isError: true,
+    });
+    const changed = await request(socket, {
+      jsonrpc: "2.0", id: "changed-10", method: "tools/call",
+      params: {
+        name: "control_device",
+        arguments: { controlId: "ctrl-public", capabilityVersion: "stale", action: "turn_on" },
+      },
+    });
+    expect(changed.result).toMatchObject({
+      isError: true,
+      structuredContent: { code: "capability_changed" },
+    });
+
+    await bridge.stop();
+    await running;
+  });
+
+  it("reuses the write request ID when the cloud retries after a committed response is lost", async () => {
+    const cloud = await endpoint();
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const receipts = new Map<string, Record<string, unknown>>();
+    let sideEffects = 0;
+    const callTool = vi.fn(async (_name: string, args: Record<string, unknown>) => {
+      const id = String(args.requestId);
+      let receipt = receipts.get(id);
+      if (!receipt) {
+        sideEffects += 1;
+        receipt = { status: "succeeded", data: { executed: true, requestId: id } };
+        receipts.set(id, receipt);
+        await gate;
+      }
+      return { content: [{ type: "text", text: "done" }], structuredContent: receipt };
+    });
+    const bridge = new XiaozhiBridge({
+      endpoint: cloud.url,
+      seenzus: { callTool, close: async () => undefined },
+      reconnectMinMs: 1,
+      reconnectMaxMs: 2,
+      sleep: async () => undefined,
+      random: () => 0,
+    });
+    const running = bridge.run();
+    const first = await cloud.next();
+    const invocation = {
+      jsonrpc: "2.0", id: "durable-cloud-call-1", method: "tools/call",
+      params: {
+        name: "control_device",
+        arguments: { controlId: "ctrl-a", capabilityVersion: "scv1-a", action: "turn_on" },
+      },
+    };
+    first.send(JSON.stringify(invocation));
+    await vi.waitFor(() => expect(callTool).toHaveBeenCalledTimes(1));
+    first.close(1012, "response lost");
+    releaseFirst();
+    const second = await cloud.next();
+    const replay = await request(second, invocation);
+    expect(replay.result.structuredContent).toMatchObject({ status: "succeeded", data: { executed: true } });
+    expect(callTool.mock.calls[1]?.[1].requestId).toBe(callTool.mock.calls[0]?.[1].requestId);
+    expect(sideEffects).toBe(1);
     await bridge.stop();
     await running;
   });
@@ -129,7 +221,7 @@ describe("xiaozhi-compatible WebSocket MCP endpoint", () => {
     first.close(1012, "restart");
     const second = await cloud.next();
     const listed = await request(second, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
-    expect(listed.result.tools).toHaveLength(4);
+    expect(listed.result.tools).toHaveLength(12);
     expect(logs.join(" ")).not.toContain("token=secret");
     await bridge.stop();
     await running;
